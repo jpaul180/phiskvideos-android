@@ -481,6 +481,66 @@ jobs:
           print("Applied Rumble-inspired visual-only channel layout; existing Subscribe/Edit, Videos and Stories remain.")
           PY
 
+      - name: Guard visitor channel rendering and capture runtime diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          project = Path(os.environ["ANDROID_PROJECT_DIR"])
+          path = project / "app/src/main/java/co/phisk/videos/NativeCreatorChannelActivity.java"
+          source = path.read_text()
+          old = '                runOnUiThread(() -> renderProfile(result));'
+          new = '''                runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            try {
+                                renderProfile(result);
+                            } catch (RuntimeException renderError) {
+                                android.util.Log.e("PhiskCreatorChannel", "Channel profile rendering failed for creator_id=" + creatorId, renderError);
+                                error("We couldn't display this creator's channel. Please try again.");
+                            }
+                        });'''
+          if old in source:
+              source = source.replace(old, new, 1)
+          elif 'Channel profile rendering failed for creator_id=' not in source:
+              raise SystemExit("Could not locate the expected profile-render callback; refusing an unsafe patch.")
+
+          # Protect the visitor/owner content-card rendering callback too. A malformed
+          # content item must not terminate the Activity and send the user back.
+          old2 = '''                runOnUiThread(() -> {
+                    loading = false;
+                    list.removeAllViews();
+                    if (items == null || items.length() == 0) {'''
+          new2 = '''                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || list == null) return;
+                    loading = false;
+                    try {
+                    list.removeAllViews();
+                    if (items == null || items.length() == 0) {'''
+          if old2 in source:
+              source = source.replace(old2, new2, 1)
+              end = '''                    }
+                });
+            } catch (Exception e) {'''
+              replacement = '''                    }
+                    } catch (RuntimeException contentRenderError) {
+                        android.util.Log.e("PhiskCreatorChannel", "Channel content rendering failed for creator_id=" + creatorId + ", tab=" + currentTab, contentRenderError);
+                        list.removeAllViews();
+                        errorInline("Couldn't display this content. Tap to retry.", () -> loadItems(page));
+                    }
+                });
+            } catch (Exception e) {'''
+              if end not in source:
+                  raise SystemExit("Could not safely close the content-render guard.")
+              source = source.replace(end, replacement, 1)
+          elif 'Channel content rendering failed for creator_id=' not in source:
+              raise SystemExit("Could not locate the expected content-render callback; refusing an unsafe patch.")
+
+          path.write_text(source)
+          print("Added guarded channel rendering with Logcat diagnostics for profile and content failures.")
+          PY
+
       - name: Configure Google-hosted Maven Central mirror fallback
         shell: bash
         run: |
