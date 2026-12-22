@@ -94,7 +94,9 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          channel = Path("$ANDROID_PROJECT_DIR/app/src/main/java/co/phisk/videos/NativeCreatorChannelActivity.java")
+          import os
+          project = Path(os.environ["ANDROID_PROJECT_DIR"])
+          channel = project / "app/src/main/java/co/phisk/videos/NativeCreatorChannelActivity.java"
           source = channel.read_text()
           old = """        if (p.optBoolean("is_owner")) {
                       addAction(actions, "Edit Channel", () -> {
@@ -131,7 +133,7 @@ jobs:
               print("Channel owner action patch already applied.")
           else:
               channel.write_text(source.replace(old, new, 1))
-          editor = Path("$ANDROID_PROJECT_DIR/app/src/main/java/co/phisk/videos/NativeCreatorChannelEditorActivity.java")
+          editor = project / "app/src/main/java/co/phisk/videos/NativeCreatorChannelEditorActivity.java"
           source = editor.read_text()
           replacements = [
               ("private static final int PICK_AVATAR=41, PICK_COVER=42;", "private static final int PICK_COVER=42;"),
@@ -148,7 +150,7 @@ jobs:
               elif old.strip() in source:
                   raise SystemExit("Could not safely apply one of the channel editor replacements.")
           editor.write_text(source)
-          drawable = Path("$ANDROID_PROJECT_DIR/app/src/main/res/drawable/ic_channel_edit.xml")
+          drawable = project / "app/src/main/res/drawable/ic_channel_edit.xml"
           drawable.write_text('''<?xml version="1.0" encoding="utf-8"?>
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="24dp" android:height="24dp"
