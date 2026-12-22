@@ -102,13 +102,13 @@ jobs:
               if ".gradle" in path.parts or "build" in path.parts:
                   continue
               source = path.read_text(errors="ignore")
-              if mirror in source or not re.search(r"mavenCentral\\s*\\(\\s*\\)", source):
+              if mirror in source or not re.search(r"mavenCentral\s*\(\s*\)", source):
                   continue
               if path.name.endswith(".gradle.kts"):
-                  declaration = f'maven {{ url = uri("{mirror}") }}\\n'
+                  declaration = f'maven {{ url = uri("{mirror}") }}\n'
               else:
-                  declaration = f"maven {{ url '{mirror}' }}\\n"
-              updated, count = re.subn(r"(?m)^(\\s*)mavenCentral\\s*\\(\\s*\\)", lambda m: m.group(1) + declaration + m.group(1) + "mavenCentral()", source)
+                  declaration = f"maven {{ url '{mirror}' }}\n"
+              updated, count = re.subn(r"(?m)^(\s*)mavenCentral\s*\(\s*\)", lambda m: m.group(1) + declaration + m.group(1) + "mavenCentral()", source)
               if count:
                   path.write_text(updated)
                   changed.append(str(path))
