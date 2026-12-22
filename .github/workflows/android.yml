@@ -105,9 +105,6 @@ jobs:
               project.buildscript.repositories {
                   maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
               }
-              project.repositories {
-                  maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
-              }
           }
           GRADLE
           echo "GRADLE_MIRROR_INIT=$RUNNER_TEMP/maven-mirror.init.gradle" >> "$GITHUB_ENV"
