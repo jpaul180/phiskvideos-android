@@ -1,4 +1,4 @@
-name: Build PhiskVideos Android v1.26.3 (My Channel Settings)
+name: Build PhiskVideos Android v1.26.4 (My Channel Settings)
 
 on:
   workflow_dispatch:
@@ -32,7 +32,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract v1.26.3 Native Story Detail source archive
+      - name: Extract v1.26.4 Native Story Detail source archive
         shell: bash
         run: |
           set -euo pipefail
@@ -87,6 +87,87 @@ jobs:
 
           echo "ANDROID_PROJECT_DIR=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
+
+      - name: Apply Native Creator Channel controls and editor ownership rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          channel = Path("$ANDROID_PROJECT_DIR/app/src/main/java/co/phisk/videos/NativeCreatorChannelActivity.java")
+          source = channel.read_text()
+          old = """        if (p.optBoolean("is_owner")) {
+                      addAction(actions, "Edit Channel", () -> {
+                          Intent edit = new Intent(this, NativeCreatorChannelEditorActivity.class);
+                          startActivityForResult(edit, 70);
+                      });
+                      addAction(actions, "Creator Studio", () -> {
+                          Intent studio = new Intent(this, NativeCreatorStudioActivity.class);
+                          startActivity(studio);
+                      });
+                  } else {"""
+          new = """        if (p.optBoolean("is_owner")) {
+                      LinearLayout editChannel = new LinearLayout(this);
+                      editChannel.setGravity(Gravity.CENTER);
+                      editChannel.setOrientation(LinearLayout.HORIZONTAL);
+                      editChannel.setPadding(dp(18), dp(11), dp(18), dp(11));
+                      editChannel.setBackground(borderedShape(Color.WHITE, 8, DIVIDER));
+                      ImageView editIcon = new ImageView(this);
+                      editIcon.setImageResource(R.drawable.ic_channel_edit);
+                      editIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                      LinearLayout.LayoutParams editIconParams = new LinearLayout.LayoutParams(dp(18), dp(18));
+                      editIconParams.rightMargin = dp(8);
+                      editChannel.addView(editIcon, editIconParams);
+                      editChannel.addView(text("Edit Channel", 14, INK, true));
+                      actions.addView(editChannel);
+                      editChannel.setOnClickListener(v -> {
+                          Intent edit = new Intent(this, NativeCreatorChannelEditorActivity.class);
+                          startActivityForResult(edit, 70);
+                      });
+                  } else {"""
+          if old not in source:
+              if 'addAction(actions, "Creator Studio"' in source:
+                  raise SystemExit("Owner action block differs from the expected source; refusing an unsafe channel patch.")
+              print("Channel owner action patch already applied.")
+          else:
+              channel.write_text(source.replace(old, new, 1))
+          editor = Path("$ANDROID_PROJECT_DIR/app/src/main/java/co/phisk/videos/NativeCreatorChannelEditorActivity.java")
+          source = editor.read_text()
+          replacements = [
+              ("private static final int PICK_AVATAR=41, PICK_COVER=42;", "private static final int PICK_COVER=42;"),
+              ("private Uri avatarUri, coverUri;", "private Uri coverUri;"),
+              ("""        LinearLayout images=new LinearLayout(this);images.setGravity(Gravity.CENTER_VERTICAL);content.addView(images,new LinearLayout.LayoutParams(-1,dp(104)));avatar=new ImageView(this);avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);avatar.setImageResource(R.drawable.ic_phisk_default_avatar);avatar.setBackground(shape(Color.rgb(238,231,251),60));avatar.setClipToOutline(true);images.addView(avatar,new LinearLayout.LayoutParams(dp(84),dp(84)));avatar.setOnClickListener(v->pick(PICK_AVATAR));TextView avatarEdit=txt("  Edit profile photo",14,VIOLET,true);images.addView(avatarEdit);avatarEdit.setOnClickListener(v->pick(PICK_AVATAR));loadImage(avatar,d.optString("avatar_url",""));""",
+               """        LinearLayout images=new LinearLayout(this);images.setGravity(Gravity.CENTER_VERTICAL);content.addView(images,new LinearLayout.LayoutParams(-1,dp(104)));avatar=new ImageView(this);avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);avatar.setImageResource(R.drawable.ic_phisk_default_avatar);avatar.setBackground(shape(Color.rgb(238,231,251),60));avatar.setClipToOutline(true);images.addView(avatar,new LinearLayout.LayoutParams(dp(84),dp(84)));loadImage(avatar,d.optString("avatar_url",""));TextView avatarNote=txt("  Profile photo is managed in Settings",13,MUTED,false);images.addView(avatarNote);"""),
+              ("""@Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}try{InputStream in=getContentResolver().openInputStream(uri);Bitmap b=BitmapFactory.decodeStream(in);if(in!=null)in.close();if(r==PICK_AVATAR){avatarUri=uri;if(b!=null)avatar.setImageBitmap(b);}else if(r==PICK_COVER){coverUri=uri;if(b!=null)cover.setImageBitmap(b);}}catch(Exception ignored){Toast.makeText(this,"Couldn't open that image.",Toast.LENGTH_SHORT).show();}}""",
+               """@Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r!=PICK_COVER||result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}try{InputStream in=getContentResolver().openInputStream(uri);Bitmap b=BitmapFactory.decodeStream(in);if(in!=null)in.close();coverUri=uri;if(b!=null)cover.setImageBitmap(b);}catch(Exception ignored){Toast.makeText(this,"Couldn't open that image.",Toast.LENGTH_SHORT).show();}}"""),
+              ('if(avatarUri!=null)uploadImage("avatar",avatarUri);', '')
+          ]
+          for old, new in replacements:
+              if old in source:
+                  source = source.replace(old, new, 1)
+              elif old.strip() in source:
+                  raise SystemExit("Could not safely apply one of the channel editor replacements.")
+          editor.write_text(source)
+          drawable = Path("$ANDROID_PROJECT_DIR/app/src/main/res/drawable/ic_channel_edit.xml")
+          drawable.write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="@android:color/transparent"
+                  android:strokeColor="#FF191D26" android:strokeWidth="1.75"
+                  android:strokeLineCap="round" android:strokeLineJoin="round"
+                  android:pathData="M7,7h-1a2,2 0,0 0,-2 2v9a2,2 0,0 0,2 2h9a2,2 0,0 0,2 -2v-1 M20.385,6.585a2.1,2.1 0,0 0,-2.97 -2.97l-8.415,8.385v3h3z M16,5l3,3"/>
+          </vector>
+          ''')
+          assert 'R.drawable.ic_channel_edit' in channel.read_text()
+          assert 'Creator Studio' not in channel.read_text()
+          assert 'PICK_AVATAR' not in editor.read_text()
+          assert 'avatarUri' not in editor.read_text()
+          assert 'uploadImage("avatar"' not in editor.read_text()
+          assert 'Profile photo is managed in Settings' in editor.read_text()
+          print("Native channel owner controls and profile-photo ownership checks passed.")
+          PY
+
       - name: Configure Google-hosted Maven Central mirror fallback
         shell: bash
         run: |
@@ -110,7 +191,7 @@ jobs:
           echo "GRADLE_MIRROR_INIT=$RUNNER_TEMP/maven-mirror.init.gradle" >> "$GITHUB_ENV"
           echo "Configured Google-hosted Maven Central mirror for plugin, buildscript and project dependencies."
           
-      - name: Apply v1.26.3 release version and preserve Stories network safeguards
+      - name: Apply v1.26.4 release version and preserve Stories network safeguards
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -141,8 +222,8 @@ jobs:
               print("Source has a different onDestroy implementation; leaving it unchanged rather than applying an unsafe text patch.")
           g = Path("app/build.gradle")
           build = g.read_text()
-          build, name_count = re.subn(r"versionName\s+'[^']+'", "versionName '1.26.3'", build, count=1)
-          build, code_count = re.subn(r"versionCode\s+\d+", "versionCode 71", build, count=1)
+          build, name_count = re.subn(r"versionName\s+'[^']+'", "versionName '1.26.4'", build, count=1)
+          build, code_count = re.subn(r"versionCode\s+\d+", "versionCode 72", build, count=1)
           if name_count != 1 or code_count != 1:
               raise SystemExit(f"Could not safely set release version (versionName matches={name_count}, versionCode matches={code_count}).")
           g.write_text(build)
@@ -193,8 +274,8 @@ jobs:
               updated = updated.replace("private void showError(int index,String message){feedList.removeAllViews();", "private void showError(int index,String message){stopSkeletonAnimations(feedList);feedList.removeAllViews();")
               home.write_text(updated)
           PY
-          grep -q "versionName '1.26.3'" app/build.gradle
-          grep -q 'versionCode 71' app/build.gradle
+          grep -q "versionName '1.26.4'" app/build.gradle
+          grep -q 'versionCode 72' app/build.gradle
 
       - name: Fix Native Story Detail divider variable collision
         shell: bash
@@ -220,7 +301,7 @@ jobs:
               raise SystemExit("Expected Native Story Detail divider code was not found; refusing an unsafe patch.")
           PY
 
-      - name: Verify v1.26.3 Native Story Detail, Stories pagination, Phisk Cache integration, Native Browse Categories, Phisk Collections and preserved app functionality
+      - name: Verify v1.26.4 Native Story Detail, Stories pagination, Phisk Cache integration, Native Browse Categories, Phisk Collections and preserved app functionality
         shell: bash
         run: |
           set -euo pipefail
@@ -245,15 +326,15 @@ jobs:
 
           VERSION_NAME="$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle | head -n1)"
           VERSION_CODE="$(sed -n "s/.*versionCode \([0-9][0-9]*\).*/\1/p" app/build.gradle | head -n1)"
-          [[ "$VERSION_NAME" == "1.26.3" ]] || { echo "::error::Expected Android version 1.26.3, found: $VERSION_NAME"; exit 1; }
-          [[ "$VERSION_CODE" == "71" ]] || { echo "::error::Expected Android versionCode 71, found: $VERSION_CODE"; exit 1; }
+          [[ "$VERSION_NAME" == "1.26.4" ]] || { echo "::error::Expected Android version 1.26.4, found: $VERSION_NAME"; exit 1; }
+          [[ "$VERSION_CODE" == "71" ]] || { echo "::error::Expected Android versionCode 72, found: $VERSION_CODE"; exit 1; }
           test -n "$VERSION_CODE"
 
           SETTINGS="app/src/main/java/co/phisk/videos/NativeSettingsActivity.java"
           grep -q 'Edit profile' "$SETTINGS"
           grep -q 'Password & security' "$SETTINGS"
           grep -q 'Privacy & account' "$SETTINGS"
-          # v1.26.3: expose the signed-in user's channel directly beneath
+          # v1.26.4: expose the signed-in user's channel directly beneath
           # the account identity in native Settings, using a dedicated icon.
           grep -Fq 'addSettingRow(account,"My Channel","View your PhiskVideos channel",R.drawable.ic_settings_my_channel' "$SETTINGS"
           grep -q 'private void openMyChannel()' "$SETTINGS"
@@ -307,8 +388,8 @@ jobs:
           grep -q 'decodeTitle' "$STUDIO"
           ! grep -q 'Upload video' "$STUDIO"
           ! grep -q 'Write a Story' "$STUDIO"
-          grep -q 'versionName '\''1.26.3'\''' app/build.gradle
-          grep -q 'versionCode 71' app/build.gradle
+          grep -q 'versionName '\''1.26.4'\''' app/build.gradle
+          grep -q 'versionCode 72' app/build.gradle
 
           # Native onboarding v1.18.0: verify the three approved onboarding
           # experiences are present in the extracted Android source/resources.
@@ -329,7 +410,7 @@ jobs:
           test -f "$HOME"
           test -f "$CATEGORY"
           grep -q '"Explore","For You"' "$HOME"
-          # v1.26.3: the native homepage header contains only a full-width
+          # v1.26.4: the native homepage header contains only a full-width
           # search field; no account/channel avatar or standalone play-mark.
           grep -Fq 'header.addView(search,new LinearLayout.LayoutParams(-1,dp(44)))' "$HOME"
           ! grep -q 'accountAvatar' "$HOME"
@@ -498,8 +579,8 @@ jobs:
           grep -q 'private void section' "$STUDIO"
           grep -q 'onDestroy()' "$STUDIO"
 
-          grep -q 'versionName '\''1.26.3'\''' app/build.gradle
-          grep -q 'versionCode 71' app/build.gradle
+          grep -q 'versionName '\''1.26.4'\''' app/build.gradle
+          grep -q 'versionCode 72' app/build.gradle
 
           # Native Password & Security v1.20.1: ensure the website's Privacy & Security
           # functionality is available through the native app destination.
@@ -563,8 +644,8 @@ jobs:
           grep -q 'videos' "$COLLECTIONS"
           grep -q 'position' "$COLLECTIONS"
           grep -q 'NativePlayerActivity' "$COLLECTIONS"
-          grep -q 'versionName '\''1.26.3'\''' app/build.gradle
-          grep -q 'versionCode 71' app/build.gradle
+          grep -q 'versionName '\''1.26.4'\''' app/build.gradle
+          grep -q 'versionCode 72' app/build.gradle
 
           # Native Channel Content Management regression checks: owner menu assets and native
           # statistics/editor screens plus secure on-demand media replacement.
@@ -612,10 +693,10 @@ jobs:
           ! grep -Fq 'if("following".equals(storiesFeed)&&storiesHasMore)' "$HOME"
           grep -Fq "min(20, max(1, absint(\$request->get_param('per_page') ?: 10)))" phisk-video-manager/phiskvideos-movie-tv.php
           grep -q 'permalink' "$HOME"
-          grep -q 'versionName '\''1.26.3'\''' app/build.gradle
-          grep -q 'versionCode 71' app/build.gradle
+          grep -q 'versionName '\''1.26.4'\''' app/build.gradle
+          grep -q 'versionCode 72' app/build.gradle
 
-          # Native Story Detail v1.26.3: Stories open in the dedicated native reader,
+          # Native Story Detail v1.26.4: Stories open in the dedicated native reader,
           # receive the complete feed item, and preserve native creator navigation.
           STORY_DETAIL="app/src/main/java/co/phisk/videos/NativeStoryDetailActivity.java"
           test -f "$STORY_DETAIL"
