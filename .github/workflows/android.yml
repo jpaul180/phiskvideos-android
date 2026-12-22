@@ -87,40 +87,32 @@ jobs:
 
           echo "ANDROID_PROJECT_DIR=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
-      - name: Add Maven Central mirror fallback
+      - name: Configure Google-hosted Maven Central mirror fallback
         shell: bash
         run: |
           set -euo pipefail
-          cd "$ANDROID_PROJECT_DIR"
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          mirror = "https://maven.aliyun.com/repository/central"
-          changed = []
-          for path in list(Path(".").rglob("*.gradle")) + list(Path(".").rglob("*.gradle.kts")):
-              if ".gradle" in path.parts or "build" in path.parts:
-                  continue
-              source = path.read_text(errors="ignore")
-              if mirror in source or not re.search(r"mavenCentral\s*\(\s*\)", source):
-                  continue
-              if path.name.endswith(".gradle.kts"):
-                  declaration = f'maven {{ url = uri("{mirror}") }}\n'
-              else:
-                  declaration = f"maven {{ url '{mirror}' }}\n"
-              updated, count = re.subn(r"(?m)^(\s*)mavenCentral\s*\(\s*\)", lambda m: m.group(1) + declaration + m.group(1) + "mavenCentral()", source)
-              if count:
-                  path.write_text(updated)
-                  changed.append(str(path))
-          print("Added Aliyun Maven Central fallback before mavenCentral() in:", changed)
-          if not changed:
-              print("No mavenCentral() declarations needed patching; checking for an existing mirror.")
-              if not any(mirror in p.read_text(errors="ignore") for p in list(Path(".").rglob("*.gradle")) + list(Path(".").rglob("*.gradle.kts"))):
-                  raise SystemExit("No Maven Central declaration or existing mirror found; cannot safely add fallback.")
-          PY
-          grep -R -n "maven.aliyun.com/repository/central" --include='*.gradle' --include='*.gradle.kts' . || true
-
-
+          cat > "$RUNNER_TEMP/maven-mirror.init.gradle" <<'GRADLE'
+          def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
+              }
+          }
+          gradle.allprojects { project ->
+              project.buildscript.repositories {
+                  maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
+              }
+              project.repositories {
+                  maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
+              }
+          }
+          GRADLE
+          echo "GRADLE_MIRROR_INIT=$RUNNER_TEMP/maven-mirror.init.gradle" >> "$GITHUB_ENV"
+          echo "Configured Google-hosted Maven Central mirror for plugin, buildscript and project dependencies."
+          
       - name: Apply v1.26.3 release version and preserve Stories network safeguards
         shell: bash
         run: |
@@ -692,7 +684,7 @@ jobs:
           # dependency cache from prior attempts is retained by setup-gradle.
           for attempt in 1 2 3 4; do
             echo "Gradle release build attempt $attempt of 4"
-            if gradle --no-daemon --stacktrace --max-workers=2 clean assembleRelease bundleRelease; then
+            if gradle --no-daemon --stacktrace --max-workers=2 --init-script "$GRADLE_MIRROR_INIT" clean assembleRelease bundleRelease; then
               echo "Release APK and AAB built successfully."
               exit 0
             fi
