@@ -170,6 +170,317 @@ jobs:
           print("Native channel owner controls and profile-photo ownership checks passed.")
           PY
 
+      - name: Apply Rumble-inspired PhiskVideos channel layout (design only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          project = Path(os.environ["ANDROID_PROJECT_DIR"])
+          path = project / "app/src/main/java/co/phisk/videos/NativeCreatorChannelActivity.java"
+          source = path.read_text()
+
+          def replace_method(text, signature, replacement):
+              start = text.find(signature)
+              if start < 0:
+                  raise SystemExit("Missing expected method: " + signature)
+              brace = text.find("{", start)
+              depth = 0
+              end = None
+              for i in range(brace, len(text)):
+                  if text[i] == "{":
+                      depth += 1
+                  elif text[i] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          end = i + 1
+                          break
+              if end is None:
+                  raise SystemExit("Unclosed method: " + signature)
+              return text[:start] + replacement + text[end:]
+
+          build = """    private void build() {
+              root = new LinearLayout(this);
+              root.setOrientation(LinearLayout.VERTICAL);
+              root.setBackgroundColor(Color.WHITE);
+              scroll = new ScrollView(this);
+              scroll.setFillViewport(true);
+              scroll.setClipToPadding(false);
+              body = new LinearLayout(this);
+              body.setOrientation(LinearLayout.VERTICAL);
+              body.setPadding(0, 0, 0, dp(28));
+              scroll.addView(body);
+              root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+              setContentView(root);
+          }"""
+
+          render = """    private void renderProfile(JSONObject p) {
+              creator = p;
+              isSubscribed = p.optBoolean("subscribed", false);
+              body.removeAllViews();
+
+              // Full-width channel cover with native back navigation.
+              FrameLayout cover = new FrameLayout(this);
+              cover.setBackgroundColor(Color.rgb(232, 226, 244));
+              body.addView(cover, new LinearLayout.LayoutParams(-1, dp(184)));
+              ImageView coverImage = new ImageView(this);
+              coverImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+              cover.addView(coverImage, new FrameLayout.LayoutParams(-1, -1));
+              loadImage(coverImage, p.optString("cover_url", ""));
+              View shade = new View(this);
+              shade.setBackground(new android.graphics.drawable.GradientDrawable(
+                      android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                      new int[]{0x44000000, 0x00000000}));
+              cover.addView(shade, new FrameLayout.LayoutParams(-1, dp(72), Gravity.TOP));
+              TextView back = text("‹", 38, Color.WHITE, false);
+              back.setGravity(Gravity.CENTER);
+              back.setShadowLayer(dp(3), 0, dp(1), Color.BLACK);
+              FrameLayout.LayoutParams backLp = new FrameLayout.LayoutParams(dp(52), dp(54), Gravity.TOP | Gravity.LEFT);
+              cover.addView(back, backLp);
+              back.setOnClickListener(v -> finish());
+
+              // Avatar overlaps the cover edge, as in the Rumble channel header.
+              FrameLayout avatarSlot = new FrameLayout(this);
+              LinearLayout.LayoutParams avatarSlotLp = new LinearLayout.LayoutParams(-1, dp(76));
+              avatarSlotLp.topMargin = -dp(42);
+              body.addView(avatarSlot, avatarSlotLp);
+              ImageView avatar = new ImageView(this);
+              avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+              avatar.setImageResource(R.drawable.ic_phisk_default_avatar);
+              avatar.setBackground(borderedShape(Color.WHITE, 60, Color.WHITE));
+              avatar.setClipToOutline(true);
+              FrameLayout.LayoutParams avatarLp = new FrameLayout.LayoutParams(dp(88), dp(88), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+              avatarSlot.addView(avatar, avatarLp);
+              if (p.optBoolean("has_custom_avatar", false)) loadImage(avatar, p.optString("avatar_url", ""));
+
+              LinearLayout identity = new LinearLayout(this);
+              identity.setOrientation(LinearLayout.VERTICAL);
+              identity.setGravity(Gravity.CENTER);
+              identity.setPadding(dp(18), dp(5), dp(18), dp(2));
+              body.addView(identity, new LinearLayout.LayoutParams(-1, -2));
+              TextView channelName = text(p.optString("name", "Creator"), 24, INK, true);
+              channelName.setGravity(Gravity.CENTER);
+              channelName.setMaxLines(2);
+              channelName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+              identity.addView(channelName, new LinearLayout.LayoutParams(-1, -2));
+              TextView username = text("@" + p.optString("username", "creator"), 14, MUTED, false);
+              username.setGravity(Gravity.CENTER);
+              LinearLayout.LayoutParams userLp = new LinearLayout.LayoutParams(-1, -2);
+              userLp.topMargin = dp(4);
+              identity.addView(username, userLp);
+              TextView subscribers = text(formatCount(p.optInt("subscriber_count")) + " subscribers", 13, MUTED, false);
+              subscribers.setGravity(Gravity.CENTER);
+              LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
+              subLp.topMargin = dp(6);
+              identity.addView(subscribers, subLp);
+
+              String description = p.optString("description", "").trim();
+              if (!description.isEmpty()) {
+                  TextView bio = text(description, 14, INK, false);
+                  bio.setGravity(Gravity.CENTER);
+                  bio.setLineSpacing(dp(2), 1.0f);
+                  bio.setPadding(dp(22), dp(12), dp(22), dp(4));
+                  body.addView(bio);
+              }
+              addSocialSection(p.optJSONObject("social_links"));
+
+              LinearLayout moreRow = new LinearLayout(this);
+              moreRow.setGravity(Gravity.CENTER);
+              TextView more = text("Show more", 13, VIOLET, true);
+              moreRow.addView(more);
+              LinearLayout extra = new LinearLayout(this);
+              extra.setOrientation(LinearLayout.VERTICAL);
+              extra.setGravity(Gravity.CENTER);
+              extra.setPadding(dp(16), dp(8), dp(16), dp(2));
+              JSONArray history = p.optJSONArray("name_history");
+              if (history != null) {
+                  for (int hi = 0; hi < history.length(); hi++) {
+                      JSONObject h = history.optJSONObject(hi);
+                      if (h != null) {
+                          TextView historyRow = text(h.optString("old_name") + " → " + h.optString("new_name"), 12, MUTED, false);
+                          historyRow.setPadding(0, dp(4), 0, dp(4));
+                          extra.addView(historyRow);
+                      }
+                  }
+              }
+              int year = p.optInt("created_year", 0);
+              if (year > 0) {
+                  TextView established = text("Channel established in " + year, 12, MUTED, false);
+                  established.setPadding(0, dp(4), 0, dp(4));
+                  extra.addView(established);
+              }
+              extra.setVisibility(View.GONE);
+              if (extra.getChildCount() > 0) {
+                  body.addView(moreRow);
+                  body.addView(extra);
+                  more.setOnClickListener(v -> {
+                      boolean show = extra.getVisibility() != View.VISIBLE;
+                      extra.setVisibility(show ? View.VISIBLE : View.GONE);
+                      more.setText(show ? "Show less" : "Show more");
+                  });
+              }
+
+              // Existing owner edit / visitor subscribe actions only; no new actions or metrics.
+              LinearLayout actions = new LinearLayout(this);
+              actions.setGravity(Gravity.CENTER);
+              actions.setPadding(dp(16), dp(15), dp(16), dp(17));
+              if (p.optBoolean("is_owner")) {
+                  TextView edit = text("✎   Edit Channel", 14, VIOLET, true);
+                  edit.setGravity(Gravity.CENTER);
+                  edit.setPadding(dp(22), dp(11), dp(22), dp(11));
+                  edit.setBackground(borderedShape(Color.WHITE, 8, DIVIDER));
+                  actions.addView(edit);
+                  edit.setOnClickListener(v -> {
+                      Intent intent = new Intent(this, NativeCreatorChannelEditorActivity.class);
+                      startActivityForResult(intent, 70);
+                  });
+              } else {
+                  subscribe = text(p.optBoolean("subscribed") ? "Subscribed" : "Subscribe", 14, Color.WHITE, true);
+                  subscribe.setGravity(Gravity.CENTER);
+                  subscribe.setPadding(dp(25), dp(11), dp(25), dp(11));
+                  subscribe.setBackground(shape(VIOLET, 8));
+                  actions.addView(subscribe);
+                  subscribe.setOnClickListener(v -> toggleSubscribe());
+              }
+              body.addView(actions);
+
+              tabs = new LinearLayout(this);
+              tabs.setOrientation(LinearLayout.HORIZONTAL);
+              tabs.setGravity(Gravity.CENTER_VERTICAL);
+              tabs.setBackgroundColor(Color.WHITE);
+              body.addView(tabs, new LinearLayout.LayoutParams(-1, dp(52)));
+              View tabDivider = new View(this);
+              tabDivider.setBackgroundColor(DIVIDER);
+              body.addView(tabDivider, new LinearLayout.LayoutParams(-1, dp(1)));
+              addTab("Videos", 0);
+              addTab("Stories", 1);
+
+              list = new LinearLayout(this);
+              list.setOrientation(LinearLayout.VERTICAL);
+              list.setPadding(dp(16), dp(14), dp(16), 0);
+              body.addView(list);
+              selectTab(0);
+          }"""
+
+          add_tab = """    private void addTab(String label, int index) {
+              FrameLayout item = new FrameLayout(this);
+              TextView title = text(label, 15, MUTED, true);
+              title.setGravity(Gravity.CENTER);
+              item.addView(title, new FrameLayout.LayoutParams(-1, -1));
+              View underline = new View(this);
+              underline.setBackgroundColor(VIOLET);
+              FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM);
+              item.addView(underline, lineLp);
+              item.setTag(new Object[]{title, underline});
+              tabs.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
+              item.setOnClickListener(v -> selectTab(index));
+          }"""
+
+          select_tab = """    private void selectTab(int index) {
+              tab = index;
+              for (int i = 0; i < tabs.getChildCount(); i++) {
+                  FrameLayout item = (FrameLayout) tabs.getChildAt(i);
+                  Object[] parts = (Object[]) item.getTag();
+                  TextView title = (TextView) parts[0];
+                  View underline = (View) parts[1];
+                  boolean active = i == index;
+                  title.setTextColor(active ? INK : MUTED);
+                  underline.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+              }
+              list.removeAllViews();
+              loadItems(index == 0 ? videoPage : storyPage);
+          }"""
+
+          card = """    private void addContentCard(JSONObject item, boolean video) {
+              LinearLayout row = new LinearLayout(this);
+              row.setOrientation(LinearLayout.HORIZONTAL);
+              row.setGravity(Gravity.CENTER_VERTICAL);
+              row.setPadding(0, dp(2), 0, dp(13));
+              LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
+              rowLp.bottomMargin = dp(12);
+              list.addView(row, rowLp);
+
+              FrameLayout thumbnailFrame = new FrameLayout(this);
+              thumbnailFrame.setBackground(shape(Color.rgb(235, 235, 239), 9));
+              thumbnailFrame.setClipToOutline(true);
+              row.addView(thumbnailFrame, new LinearLayout.LayoutParams(dp(132), dp(88)));
+              ImageView thumb = new ImageView(this);
+              thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+              thumbnailFrame.addView(thumb, new FrameLayout.LayoutParams(-1, -1));
+              loadImage(thumb, item.optString("thumbnail_url", ""));
+              if (creator != null && creator.optBoolean("is_owner", false)) {
+                  TextView menu = text("⋮", 22, Color.WHITE, true);
+                  menu.setGravity(Gravity.CENTER);
+                  menu.setBackground(shape(Color.argb(175, 25, 29, 38), 20));
+                  FrameLayout.LayoutParams menuLp = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP | Gravity.RIGHT);
+                  menuLp.setMargins(0, dp(3), dp(3), 0);
+                  thumbnailFrame.addView(menu, menuLp);
+                  menu.setOnClickListener(v -> showContentMenu(item, video));
+              }
+
+              LinearLayout details = new LinearLayout(this);
+              details.setOrientation(LinearLayout.VERTICAL);
+              details.setGravity(Gravity.CENTER_VERTICAL);
+              details.setPadding(dp(11), 0, 0, 0);
+              row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+              TextView title = text(item.optString("title", "Untitled"), 14, INK, true);
+              title.setMaxLines(2);
+              title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+              details.addView(title);
+              String excerpt = item.optString("excerpt", "").trim();
+              if (!excerpt.isEmpty()) {
+                  TextView description = text(excerpt, 12, MUTED, false);
+                  description.setMaxLines(2);
+                  description.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                  LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(-1, -2);
+                  descLp.topMargin = dp(4);
+                  details.addView(description, descLp);
+              }
+              View divider = new View(this);
+              divider.setBackgroundColor(DIVIDER);
+              LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(-1, dp(1));
+              dividerLp.topMargin = dp(1);
+              LinearLayout wrapper = new LinearLayout(this);
+              wrapper.setOrientation(LinearLayout.VERTICAL);
+              wrapper.addView(row);
+              wrapper.addView(divider, dividerLp);
+              // Replace the just-added row with its divider-wrapped equivalent.
+              list.removeView(row);
+              list.addView(wrapper, new LinearLayout.LayoutParams(-1, -2));
+
+              View.OnClickListener open = v -> {
+                  if (video) {
+                      Intent intent = new Intent(this, NativePlayerActivity.class);
+                      intent.putExtra("video_id", item.optInt("id"));
+                      startActivity(intent);
+                  } else {
+                      openWeb(item.optString("permalink", HOME));
+                  }
+              };
+              row.setOnClickListener(open);
+              thumbnailFrame.setOnClickListener(open);
+              details.setOnClickListener(open);
+          }"""
+
+          source = replace_method(source, "    private void build()", build)
+          source = replace_method(source, "    private void renderProfile(JSONObject p)", render)
+          source = replace_method(source, "    private void addTab(String label, int index)", add_tab)
+          source = replace_method(source, "    private void selectTab(int index)", select_tab)
+          source = replace_method(source, "    private void addContentCard(JSONObject item, boolean video)", card)
+
+          # Static guardrails: redesign must not add social-follow systems, counts, or Shorts.
+          assert 'toggleSubscribe()' in source
+          assert 'NativeCreatorChannelEditorActivity.class' in source
+          assert 'addTab("Videos", 0)' in source and 'addTab("Stories", 1)' in source
+          assert 'addTab("Shorts"' not in source
+          assert 'Follow' not in source
+          assert 'Following' not in source
+          assert 'video_count' not in source
+          path.write_text(source)
+          print("Applied Rumble-inspired visual-only channel layout; existing Subscribe/Edit, Videos and Stories remain.")
+          PY
+
       - name: Configure Google-hosted Maven Central mirror fallback
         shell: bash
         run: |
