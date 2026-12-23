@@ -1149,6 +1149,29 @@ jobs:
               avatar.setBackground(borderedShape(Color.WHITE, 60, Color.WHITE));
               avatar.setClipToOutline(true);
               avatarSlot.addView(avatar, new FrameLayout.LayoutParams(dp(88), dp(88), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+
+              // Draw a crisp white outline around the visible avatar silhouette.
+              // The avatar slot intentionally crops the lower 12dp, so the outline
+              // follows the same curved sides and the straight horizontal base.
+              View avatarBorder = new View(this) {
+                  private final android.graphics.Paint borderPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                  @Override protected void onDraw(android.graphics.Canvas canvas) {
+                      super.onDraw(canvas);
+                      float unit = getResources().getDisplayMetrics().density;
+                      android.graphics.RectF oval = new android.graphics.RectF(unit, unit, 87 * unit, 87 * unit);
+                      android.graphics.Path borderPath = new android.graphics.Path();
+                      borderPath.moveTo(14.2f * unit, 75 * unit);
+                      borderPath.arcTo(oval, 133.7f, -267.4f);
+                      borderPath.close();
+                      borderPaint.setStyle(android.graphics.Paint.Style.STROKE);
+                      borderPaint.setStrokeWidth(2 * unit);
+                      borderPaint.setColor(Color.WHITE);
+                      canvas.drawPath(borderPath, borderPaint);
+                  }
+              };
+              avatarBorder.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+              avatarSlot.addView(avatarBorder, new FrameLayout.LayoutParams(dp(88), dp(76), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+
               if (p.optBoolean("has_custom_avatar", false)) {
                   String customAvatar = p.optString("avatar_url", "");
                   if (!customAvatar.isEmpty() && !"null".equalsIgnoreCase(customAvatar)) loadImage(avatar, customAvatar);
