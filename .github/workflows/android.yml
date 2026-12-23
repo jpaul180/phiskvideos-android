@@ -1114,11 +1114,7 @@ jobs:
               String customCover = p.optString("cover_url", "");
               if (!customCover.isEmpty() && !"null".equalsIgnoreCase(customCover)) loadImage(coverImage, customCover);
 
-              View shade = new View(this);
-              shade.setBackground(new android.graphics.drawable.GradientDrawable(
-                      android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                      new int[]{0x66000000, 0x00000000, 0x33000000}));
-              cover.addView(shade, new FrameLayout.LayoutParams(-1, dp(70), Gravity.TOP));
+              // No top scrim: keep the channel cover artwork clean.
 
               TextView back = text("‹", 38, Color.WHITE, false);
               back.setGravity(Gravity.CENTER);
