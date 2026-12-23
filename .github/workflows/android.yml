@@ -397,10 +397,6 @@ jobs:
               row.setOrientation(LinearLayout.HORIZONTAL);
               row.setGravity(Gravity.CENTER_VERTICAL);
               row.setPadding(0, dp(2), 0, dp(13));
-              LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
-              rowLp.bottomMargin = dp(12);
-              list.addView(row, rowLp);
-
               FrameLayout thumbnailFrame = new FrameLayout(this);
               thumbnailFrame.setBackground(shape(Color.rgb(235, 235, 239), 9));
               thumbnailFrame.setClipToOutline(true);
@@ -445,9 +441,9 @@ jobs:
               wrapper.setOrientation(LinearLayout.VERTICAL);
               wrapper.addView(row);
               wrapper.addView(divider, dividerLp);
-              // Replace the just-added row with its divider-wrapped equivalent.
-              list.removeView(row);
-              list.addView(wrapper, new LinearLayout.LayoutParams(-1, -2));
+              LinearLayout.LayoutParams wrapperLp = new LinearLayout.LayoutParams(-1, -2);
+              wrapperLp.bottomMargin = dp(12);
+              list.addView(wrapper, wrapperLp);
 
               View.OnClickListener open = v -> {
                   if (video) {
