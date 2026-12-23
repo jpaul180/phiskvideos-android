@@ -1,4 +1,4 @@
-name: Build PhiskVideos Android v1.26.4 (My Channel Settings)
+name: Build PhiskVideos Android v1.26.5 (Channel Profile Actions)
 
 on:
   workflow_dispatch:
@@ -1074,6 +1074,268 @@ jobs:
           # Individual screens intentionally use different theme lifecycle paths.
           # Core persisted theme integration is verified above in PhiskTheme, Settings, and MainActivity.
 
+
+
+      - name: Apply PhiskVideos channel action icons and default images v1.26.5
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, base64
+          project = Path(os.environ["ANDROID_PROJECT_DIR"])
+          java = project / "app/src/main/java/co/phisk/videos/NativeCreatorChannelActivity.java"
+          source = java.read_text()
+
+          def replace_method(text, signature, replacement):
+              start = text.find(signature)
+              if start < 0: raise SystemExit("Missing method: " + signature)
+              brace = text.find("{", start); depth = 0; end = None
+              for i in range(brace, len(text)):
+                  if text[i] == "{": depth += 1
+                  elif text[i] == "}":
+                      depth -= 1
+                      if depth == 0: end = i + 1; break
+              if end is None: raise SystemExit("Unclosed method: " + signature)
+              return text[:start] + replacement + text[end:]
+
+          render = """    private void renderProfile(JSONObject p) {
+              creator = p;
+              isSubscribed = p.optBoolean("subscribed", false);
+              body.removeAllViews();
+
+              FrameLayout cover = new FrameLayout(this);
+              cover.setBackgroundColor(Color.rgb(112, 25, 180));
+              body.addView(cover, new LinearLayout.LayoutParams(-1, dp(190)));
+              ImageView coverImage = new ImageView(this);
+              coverImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+              coverImage.setImageResource(R.drawable.phisk_default_channel_cover);
+              cover.addView(coverImage, new FrameLayout.LayoutParams(-1, -1));
+              String customCover = p.optString("cover_url", "");
+              if (!customCover.isEmpty() && !"null".equalsIgnoreCase(customCover)) loadImage(coverImage, customCover);
+
+              View shade = new View(this);
+              shade.setBackground(new android.graphics.drawable.GradientDrawable(
+                      android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                      new int[]{0x66000000, 0x00000000, 0x33000000}));
+              cover.addView(shade, new FrameLayout.LayoutParams(-1, dp(70), Gravity.TOP));
+
+              TextView back = text("‹", 38, Color.WHITE, false);
+              back.setGravity(Gravity.CENTER);
+              back.setShadowLayer(dp(3), 0, dp(1), Color.BLACK);
+              cover.addView(back, new FrameLayout.LayoutParams(dp(50), dp(54), Gravity.TOP | Gravity.LEFT));
+              back.setOnClickListener(v -> finish());
+
+              LinearLayout iconRow = new LinearLayout(this);
+              iconRow.setGravity(Gravity.CENTER_VERTICAL);
+              FrameLayout.LayoutParams iconRowLp = new FrameLayout.LayoutParams(-2, dp(50), Gravity.TOP | Gravity.RIGHT);
+              iconRowLp.rightMargin = dp(10);
+              iconRowLp.topMargin = dp(7);
+              cover.addView(iconRow, iconRowLp);
+              addCoverAction(iconRow, R.drawable.ic_channel_share, "Share channel", this::shareChannel);
+              if (p.optBoolean("is_owner")) {
+                  addCoverAction(iconRow, R.drawable.ic_channel_edit_white, "Edit channel", () -> {
+                      Intent edit = new Intent(this, NativeCreatorChannelEditorActivity.class);
+                      startActivityForResult(edit, 70);
+                  });
+              } else {
+                  subscribe = addCoverAction(iconRow, R.drawable.ic_channel_user_plus,
+                          isSubscribed ? "Unsubscribe" : "Subscribe", this::toggleSubscribe);
+              }
+
+              FrameLayout avatarSlot = new FrameLayout(this);
+              LinearLayout.LayoutParams avatarSlotLp = new LinearLayout.LayoutParams(-1, dp(76));
+              avatarSlotLp.topMargin = -dp(40);
+              body.addView(avatarSlot, avatarSlotLp);
+              ImageView avatar = new ImageView(this);
+              avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+              avatar.setImageResource(R.drawable.ic_phisk_default_avatar);
+              avatar.setBackground(borderedShape(Color.WHITE, 60, Color.WHITE));
+              avatar.setClipToOutline(true);
+              avatarSlot.addView(avatar, new FrameLayout.LayoutParams(dp(88), dp(88), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+              if (p.optBoolean("has_custom_avatar", false)) {
+                  String customAvatar = p.optString("avatar_url", "");
+                  if (!customAvatar.isEmpty() && !"null".equalsIgnoreCase(customAvatar)) loadImage(avatar, customAvatar);
+              }
+
+              LinearLayout identity = new LinearLayout(this);
+              identity.setOrientation(LinearLayout.VERTICAL);
+              identity.setGravity(Gravity.CENTER);
+              identity.setPadding(dp(18), dp(5), dp(18), dp(2));
+              body.addView(identity, new LinearLayout.LayoutParams(-1, -2));
+              TextView channelName = text(p.optString("name", "Creator"), 24, INK, true);
+              channelName.setGravity(Gravity.CENTER);
+              channelName.setMaxLines(2);
+              channelName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+              identity.addView(channelName, new LinearLayout.LayoutParams(-1, -2));
+              TextView username = text("@" + p.optString("username", "creator"), 14, MUTED, false);
+              username.setGravity(Gravity.CENTER);
+              LinearLayout.LayoutParams userLp = new LinearLayout.LayoutParams(-1, -2);
+              userLp.topMargin = dp(4);
+              identity.addView(username, userLp);
+              TextView subscribers = text(formatCount(p.optInt("subscriber_count")) + " subscribers", 13, MUTED, false);
+              subscribers.setGravity(Gravity.CENTER);
+              LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
+              subLp.topMargin = dp(6);
+              identity.addView(subscribers, subLp);
+
+              String description = p.optString("description", "").trim();
+              if (!description.isEmpty()) {
+                  TextView bio = text(description, 14, INK, false);
+                  bio.setGravity(Gravity.CENTER);
+                  bio.setLineSpacing(dp(2), 1.0f);
+                  bio.setPadding(dp(22), dp(12), dp(22), dp(4));
+                  body.addView(bio);
+              }
+              addSocialSection(p.optJSONObject("social_links"));
+
+              LinearLayout moreRow = new LinearLayout(this);
+              moreRow.setGravity(Gravity.CENTER);
+              TextView more = text("Show more", 13, VIOLET, true);
+              moreRow.addView(more);
+              LinearLayout extra = new LinearLayout(this);
+              extra.setOrientation(LinearLayout.VERTICAL);
+              extra.setGravity(Gravity.CENTER);
+              extra.setPadding(dp(16), dp(8), dp(16), dp(2));
+              JSONArray history = p.optJSONArray("name_history");
+              if (history != null) {
+                  for (int hi = 0; hi < history.length(); hi++) {
+                      JSONObject h = history.optJSONObject(hi);
+                      if (h != null) extra.addView(text(h.optString("old_name") + " → " + h.optString("new_name"), 12, MUTED, false));
+                  }
+              }
+              int year = p.optInt("created_year", 0);
+              if (year > 0) extra.addView(text("Channel established in " + year, 12, MUTED, false));
+              extra.setVisibility(View.GONE);
+              if (extra.getChildCount() > 0) {
+                  body.addView(moreRow);
+                  body.addView(extra);
+                  more.setOnClickListener(v -> {
+                      boolean show = extra.getVisibility() != View.VISIBLE;
+                      extra.setVisibility(show ? View.VISIBLE : View.GONE);
+                      more.setText(show ? "Show less" : "Show more");
+                  });
+              }
+
+              tabs = new LinearLayout(this);
+              tabs.setOrientation(LinearLayout.HORIZONTAL);
+              tabs.setGravity(Gravity.CENTER_VERTICAL);
+              tabs.setBackgroundColor(Color.WHITE);
+              body.addView(tabs, new LinearLayout.LayoutParams(-1, dp(52)));
+              View tabDivider = new View(this);
+              tabDivider.setBackgroundColor(DIVIDER);
+              body.addView(tabDivider, new LinearLayout.LayoutParams(-1, dp(1)));
+              addTab("Videos", 0);
+              addTab("Stories", 1);
+
+              list = new LinearLayout(this);
+              list.setOrientation(LinearLayout.VERTICAL);
+              list.setPadding(dp(16), dp(14), dp(16), 0);
+              body.addView(list);
+              selectTab(0);
+          }"""
+
+          source = replace_method(source, "    private void renderProfile(JSONObject p)", render)
+          source = source.replace("private TextView subscribe;", "private ImageView subscribe;")
+          if "private ImageView subscribe;" not in source:
+              raise SystemExit("Subscribe view field could not be updated safely.")
+
+          helper = """    private ImageView addCoverAction(LinearLayout row, int iconRes, String description, Runnable action) {
+              FrameLayout button = new FrameLayout(this);
+              button.setBackground(shape(0x77000000, 24));
+              LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+              buttonLp.leftMargin = dp(7);
+              row.addView(button, buttonLp);
+              ImageView icon = new ImageView(this);
+              icon.setImageResource(iconRes);
+              icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+              FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER);
+              button.addView(icon, iconLp);
+              button.setContentDescription(description);
+              button.setOnClickListener(v -> action.run());
+              return icon;
+          }
+
+          private void shareChannel() {
+              String url = creator == null ? HOME : creator.optString("profile_url", HOME);
+              if (url == null || url.isEmpty() || "null".equalsIgnoreCase(url)) url = HOME;
+              String name = creator == null ? "PhiskVideos channel" : creator.optString("name", "PhiskVideos channel");
+              Intent send = new Intent(Intent.ACTION_SEND);
+              send.setType("text/plain");
+              send.putExtra(Intent.EXTRA_SUBJECT, name);
+              send.putExtra(Intent.EXTRA_TEXT, name + "\n" + url);
+              startActivity(Intent.createChooser(send, "Share channel"));
+          }"""
+          if "private ImageView addCoverAction(" not in source:
+              marker = "    private void addSocialSection(JSONObject social)"
+              pos = source.find(marker)
+              if pos < 0: raise SystemExit("Could not find safe insertion point for channel action helpers.")
+              source = source[:pos] + helper + "\n\n" + source[pos:]
+
+          source = source.replace('subscribe.setText(isSubscribed ? "Subscribed" : "Subscribe");',
+                                  'subscribe.setContentDescription(isSubscribed ? "Unsubscribe" : "Subscribe");')
+          if 'subscribe.setContentDescription(isSubscribed ? "Unsubscribe" : "Subscribe");' not in source:
+              raise SystemExit("Could not update subscription icon accessibility state.")
+          java.write_text(source)
+
+          res = project / "app/src/main/res"
+          (res / "drawable-nodpi").mkdir(parents=True, exist_ok=True)
+          cover = base64.b64decode(""" + JSON.stringify(coverB64) + """)
+          (res / "drawable-nodpi/phisk_default_channel_cover.jpg").write_bytes(cover)
+
+          # Replace the old playful avatar with the supplied neutral silhouette style.
+          old_avatar = res / "drawable-nodpi/ic_phisk_default_avatar.png"
+          if old_avatar.exists(): old_avatar.unlink()
+          avatar_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="512dp" android:height="512dp"
+              android:viewportWidth="512" android:viewportHeight="512">
+              <path android:fillColor="#F2F2F2" android:pathData="M0,0h512v512h-512z"/>
+              <path android:fillColor="#BFC1C4" android:pathData="M256,32a192,192 0,1 0,0 384a192,192 0,1 0,0 -384"/>
+              <path android:fillColor="#536176" android:pathData="M256,112a60,60 0,1 0,0 120a60,60 0,1 0,0 -120"/>
+              <path android:fillColor="#536176" android:pathData="M80,416c16,-96 82,-144 176,-144s160,48 176,144c-32,34 -96,56 -176,56s-144,-22 -176,-56z"/>
+          </vector>'''
+          (res / "drawable/ic_phisk_default_avatar.xml").write_text(avatar_xml)
+
+          vectors = {
+            "ic_channel_share": "M3,12a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M15,6a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M15,18a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M8.7,10.7l6.6,-3.4 M8.7,13.3l6.6,3.4",
+            "ic_channel_user_plus": "M8,7a4,4 0,1 0,8 0a4,4 0,1 0,-8 0 M16,19h6 M19,16v6 M6,21v-2a4,4 0,0 1,4 -4h4",
+            "ic_channel_edit_white": "M7,7h-1a2,2 0,0 0,-2 2v9a2,2 0,0 0,2 2h9a2,2 0,0 0,2 -2v-1 M20.385,6.585a2.1,2.1 0,0 0,-2.97 -2.97l-8.415,8.385v3h3z M16,5l3,3"
+          }
+          for name, path_data in vectors.items():
+              xml = f'''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="@android:color/transparent"
+                  android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75"
+                  android:strokeLineCap="round" android:strokeLineJoin="round"
+                  android:pathData="{path_data}"/>
+          </vector>'''
+              (res / "drawable" / f"{name}.xml").write_text(xml)
+
+          editor = project / "app/src/main/java/co/phisk/videos/NativeCreatorChannelEditorActivity.java"
+          es = editor.read_text()
+          if "cover.setImageResource(R.drawable.phisk_default_channel_cover);" not in es:
+              es = es.replace('cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);',
+                              'cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setImageResource(R.drawable.phisk_default_channel_cover);', 1)
+              editor.write_text(es)
+
+          gradle = project / "app/build.gradle"
+          gs = gradle.read_text()
+          gs = gs.replace("versionName '1.26.4'", "versionName '1.26.5'")
+          gs = gs.replace("versionCode 72", "versionCode 73")
+          gradle.write_text(gs)
+
+          assert 'R.drawable.phisk_default_channel_cover' in java.read_text()
+          assert 'R.drawable.ic_channel_share' in java.read_text()
+          assert 'R.drawable.ic_channel_user_plus' in java.read_text()
+          assert 'R.drawable.ic_channel_edit_white' in java.read_text()
+          assert 'R.drawable.ic_phisk_default_avatar' in java.read_text()
+          assert 'profile_url' in java.read_text()
+          assert (res / "drawable-nodpi/phisk_default_channel_cover.jpg").exists()
+          print("Channel icons, share action, default cover/avatar, and v1.26.5 version patch applied.")
+          PY
 
       - name: Prepare Android release signing key
         env:
