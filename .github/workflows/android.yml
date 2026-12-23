@@ -1337,6 +1337,20 @@ jobs:
           print("Channel icons, share action, default cover/avatar, and v1.26.5 version patch applied.")
           PY
 
+      - name: Install premium default channel images from committed assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          RES_DIR="$ANDROID_PROJECT_DIR/app/src/main/res"
+          mkdir -p "$RES_DIR/drawable"
+          # Remove the earlier raster cover so the vector resource owns this name.
+          rm -f "$RES_DIR/drawable-nodpi/phisk_default_channel_cover.jpg"
+          cp "$GITHUB_WORKSPACE/android-assets/phisk_default_channel_cover.xml" "$RES_DIR/drawable/phisk_default_channel_cover.xml"
+          cp "$GITHUB_WORKSPACE/android-assets/ic_phisk_default_avatar.xml" "$RES_DIR/drawable/ic_phisk_default_avatar.xml"
+          test -s "$RES_DIR/drawable/phisk_default_channel_cover.xml"
+          test -s "$RES_DIR/drawable/ic_phisk_default_avatar.xml"
+          echo "Committed premium default channel cover and profile avatar installed."
+
       - name: Prepare Android release signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
