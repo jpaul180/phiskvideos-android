@@ -1263,7 +1263,7 @@ jobs:
               Intent send = new Intent(Intent.ACTION_SEND);
               send.setType("text/plain");
               send.putExtra(Intent.EXTRA_SUBJECT, name);
-              send.putExtra(Intent.EXTRA_TEXT, name + "\n" + url);
+              send.putExtra(Intent.EXTRA_TEXT, name + "\\n" + url);
               startActivity(Intent.createChooser(send, "Share channel"));
           }"""
           if "private ImageView addCoverAction(" not in source:
