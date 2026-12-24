@@ -87,6 +87,64 @@ jobs:
 
           echo "ANDROID_PROJECT_DIR=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
+      - name: Install PhiskVideos launcher and splash artwork
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user --quiet Pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import os
+
+          project = Path(os.environ["ANDROID_PROJECT_DIR"])
+          repo = Path(os.environ["GITHUB_WORKSPACE"])
+          assets = repo / "android-assets"
+          res = project / "app/src/main/res"
+          launcher_path = assets / "phisk_launcher.png"
+          overlay_path = assets / "phisk_splash_overlay.png"
+          if not launcher_path.is_file() or not overlay_path.is_file():
+              raise SystemExit("Expected phisk_launcher.png and phisk_splash_overlay.png in android-assets.")
+
+          launcher = Image.open(launcher_path).convert("RGBA")
+          if launcher.size != (720, 720):
+              print(f"Launcher source is {launcher.size}; preparing square adaptive/legacy icons.")
+          side = min(launcher.size)
+          left = (launcher.width-side)//2
+          top = (launcher.height-side)//2
+          launcher = launcher.crop((left, top, left+side, top+side))
+
+          # Legacy launcher assets retain the complete white-backed supplied icon.
+          for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+              folder = res / f"mipmap-{density}"
+              folder.mkdir(parents=True, exist_ok=True)
+              icon = launcher.resize((size,size), Image.Resampling.LANCZOS)
+              icon.save(folder / "ic_launcher.png", optimize=True)
+              icon.save(folder / "ic_launcher_round.png", optimize=True)
+
+          # Adaptive foreground keeps the supplied white-backed logo inside the
+          # Android safe area; the adaptive background remains white.
+          drawable = res / "drawable"
+          drawable.mkdir(parents=True, exist_ok=True)
+          canvas_size = 432
+          safe_size = 300
+          foreground = Image.new("RGBA", (canvas_size,canvas_size), (255,255,255,0))
+          mark = launcher.resize((safe_size,safe_size), Image.Resampling.LANCZOS)
+          foreground.alpha_composite(mark, ((canvas_size-safe_size)//2,(canvas_size-safe_size)//2))
+          foreground.save(drawable / "ic_launcher_foreground.png", optimize=True)
+
+          # Preserve the supplied transparent portrait artwork as a separate
+          # full-screen overlay over Phisk Violet. The central logo remains
+          # independently rendered by the existing splash layout.
+          overlay = Image.open(overlay_path).convert("RGBA")
+          if overlay.getchannel("A").getextrema()[0] == 255:
+              raise SystemExit("Splash overlay is not transparent; refusing to install an opaque image.")
+          nodpi = res / "drawable-nodpi"
+          nodpi.mkdir(parents=True, exist_ok=True)
+          overlay.save(nodpi / "phisk_splash_overlay.png", optimize=True)
+          print("Installed supplied launcher artwork, generated all legacy densities, and installed transparent portrait splash overlay.")
+          PY
+
       - name: Fix static splash logo visibility and launcher icon safe area
         shell: bash
         run: |
