@@ -87,26 +87,56 @@ jobs:
 
           echo "ANDROID_PROJECT_DIR=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
-      - name: Enlarge the existing static PhiskVideos splash logo
+      - name: Fix static splash logo visibility and launcher icon safe area
         shell: bash
         run: |
           set -euo pipefail
+          python3 -m pip install --user --quiet Pillow
           python3 - <<'PY'
           from pathlib import Path
+          from PIL import Image
           import os
 
           project = Path(os.environ["ANDROID_PROJECT_DIR"])
           res = project / "app/src/main/res"
           drawable = res / "drawable"
-          foreground = drawable / "ic_launcher_foreground.png"
           splash_logo = drawable / "splash_logo.png"
+          foreground = drawable / "ic_launcher_foreground.png"
           splash_xml = drawable / "splash_screen.xml"
-          if not foreground.is_file() or not splash_xml.is_file():
-              raise SystemExit("Required launcher foreground or splash resource is missing.")
+          if not splash_logo.is_file() or not foreground.is_file() or not splash_xml.is_file():
+              raise SystemExit("Required splash or launcher icon asset is missing.")
 
-          # Use the full, correctly proportioned PhiskVideos play-mark artwork.
-          # The old splash_logo asset had extensive transparent padding.
-          splash_logo.write_bytes(foreground.read_bytes())
+          # The supplied splash_logo is the white PhiskVideos play mark.
+          # Trim its large transparent margins, then place it on a padded square
+          # so the actual white mark remains clearly visible on Phisk Violet.
+          logo = Image.open(splash_logo).convert("RGBA")
+          alpha = logo.getchannel("A")
+          bounds = alpha.getbbox()
+          if not bounds:
+              raise SystemExit("Splash logo contains no visible pixels.")
+          logo = logo.crop(bounds)
+          canvas_size = 288
+          inner_size = 224
+          logo.thumbnail((inner_size, inner_size), Image.Resampling.LANCZOS)
+          canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
+          canvas.alpha_composite(logo, ((canvas_size-logo.width)//2, (canvas_size-logo.height)//2))
+          canvas.save(splash_logo)
+
+          # Adaptive launcher icons are circularly masked by Android launchers.
+          # Scale the foreground artwork down within its transparent canvas so
+          # the triangular play mark stays inside the platform safe zone.
+          icon = Image.open(foreground).convert("RGBA")
+          bounds = icon.getchannel("A").getbbox()
+          if not bounds:
+              raise SystemExit("Launcher foreground contains no visible pixels.")
+          mark = icon.crop(bounds)
+          safe_w = int(icon.width * 0.64)
+          safe_h = int(icon.height * 0.64)
+          mark.thumbnail((safe_w, safe_h), Image.Resampling.LANCZOS)
+          adjusted = Image.new("RGBA", icon.size, (0, 0, 0, 0))
+          adjusted.alpha_composite(mark, ((icon.width-mark.width)//2, (icon.height-mark.height)//2))
+          adjusted.save(foreground)
+
           splash_xml.write_text("""<?xml version="1.0" encoding="utf-8"?>
           <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
               <item android:drawable="@color/phisk_violet" />
@@ -115,9 +145,8 @@ jobs:
               </item>
           </layer-list>
           """)
-          print("Static splash logo enlarged to a centred 160dp image; no animation added.")
+          print("Restored visible white splash mark, enlarged and centred; launcher foreground scaled into Android safe area. No animation.")
           PY
-
 
       - name: Apply Native Creator Channel controls and editor ownership rules
         shell: bash
