@@ -87,6 +87,37 @@ jobs:
 
           echo "ANDROID_PROJECT_DIR=$PROJECT_ROOT" >> "$GITHUB_ENV"
 
+      - name: Enlarge the existing static PhiskVideos splash logo
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          project = Path(os.environ["ANDROID_PROJECT_DIR"])
+          res = project / "app/src/main/res"
+          drawable = res / "drawable"
+          foreground = drawable / "ic_launcher_foreground.png"
+          splash_logo = drawable / "splash_logo.png"
+          splash_xml = drawable / "splash_screen.xml"
+          if not foreground.is_file() or not splash_xml.is_file():
+              raise SystemExit("Required launcher foreground or splash resource is missing.")
+
+          # Use the full, correctly proportioned PhiskVideos play-mark artwork.
+          # The old splash_logo asset had extensive transparent padding.
+          splash_logo.write_bytes(foreground.read_bytes())
+          splash_xml.write_text("""<?xml version="1.0" encoding="utf-8"?>
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:drawable="@color/phisk_violet" />
+              <item android:width="160dp" android:height="160dp" android:gravity="center">
+                  <bitmap android:src="@drawable/splash_logo" android:gravity="fitCenter" android:filter="true" />
+              </item>
+          </layer-list>
+          """)
+          print("Static splash logo enlarged to a centred 160dp image; no animation added.")
+          PY
+
 
       - name: Apply Native Creator Channel controls and editor ownership rules
         shell: bash
@@ -1446,11 +1477,11 @@ jobs:
           gradle = project / "app/build.gradle"
           build = gradle.read_text()
           if "versionName '1.26.6'" in build:
-              build = build.replace("versionName '1.26.6'", "versionName '1.26.7'", 1)
+              build = build.replace("versionName '1.26.6'", "versionName '1.26.8'", 1)
           elif "versionName '1.26.7'" not in build:
               raise SystemExit("Expected Android versionName 1.26.6 was not found.")
           if "versionCode 74" in build:
-              build = build.replace("versionCode 74", "versionCode 75", 1)
+              build = build.replace("versionCode 74", "versionCode 76", 1)
           elif "versionCode 75" not in build:
               raise SystemExit("Expected Android versionCode 74 was not found.")
           gradle.write_text(build)
