@@ -1528,7 +1528,7 @@ jobs:
                   super(context);
                   setClickable(true);
                   setFocusable(true);
-                  int[] colors = new int[] {
+                  Integer[] colors = new Integer[] {
                       Color.WHITE, Color.rgb(210, 244, 91),
                       Color.rgb(255, 153, 51), Color.rgb(244, 151, 194), Color.WHITE
                   };
