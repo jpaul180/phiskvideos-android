@@ -1487,8 +1487,8 @@ jobs:
           gradle.write_text(build)
           assert "dp(106)" in source and "dp(142)" in source
           assert old_width not in source and old_height not in source
-          assert "versionName '1.26.7'" in build and "versionCode 75" in build
-          print("Explore category cards compacted to 106x142dp; version 1.26.7 (75).")
+          assert "versionName '1.26.8'" in build and "versionCode 76" in build
+          print("Explore category cards compacted to 106x142dp; version 1.26.8 (76).")
           PY
 
       - name: Prepare Android release signing key
