@@ -1,4 +1,4 @@
-name: Build PhiskVideos Android v1.26.5 (Channel Profile Actions)
+name: Build PhiskVideos Android v1.26.5 (Channel Profile + Video Player Navigation)
 
 on:
   workflow_dispatch:
@@ -32,11 +32,11 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract v1.26.4 Native Story Detail source archive
+      - name: Extract v1.26.4 Video Player Navigation source archive
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="PhiskVideos-Android-v1.26.3-My-Channel-Settings.zip"
+          ARCHIVE="PhiskVideos-Android-v1.26.4-Video-Player-Navigation.zip"
           if [[ ! -f "$ARCHIVE" ]]; then
             echo "::error::Missing $ARCHIVE. Upload the updated source ZIP to the repository root."
             echo "Repository root files:"
