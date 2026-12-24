@@ -1,4 +1,4 @@
-name: Build PhiskVideos Android v1.26.5 (Channel Profile + Video Player Navigation)
+name: Build PhiskVideos Android v1.26.6 (Creator Studio Payout Update)
 
 on:
   workflow_dispatch:
@@ -1369,6 +1369,51 @@ jobs:
           test -s "$RES_DIR/drawable/phisk_default_channel_cover.xml"
           test -s "$RES_DIR/drawable/ic_phisk_default_avatar.xml"
           echo "Committed premium default channel cover and profile avatar installed."
+
+      - name: Refine Creator Studio monetization and payout controls v1.26.6
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          project = Path(os.environ["ANDROID_PROJECT_DIR"])
+          studio = project / "app/src/main/java/co/phisk/videos/NativeCreatorStudioActivity.java"
+          source = studio.read_text()
+          old = """        if(mon.optBoolean("can_apply")){button(monet,"Apply for monetization",()->submitAction("creator-studio/monetization","Your application has been submitted."),true);}else if(mon.optBoolean("can_request_payout")){button(monet,"Request payout",()->submitAction("creator-studio/payout","Your payout request has been submitted."),true);}else{TextView lock=text("Payout access requires monetization approval, the eligibility targets and at least $50 available balance.",12,MUTED,false);lock.setPadding(0,dp(10),0,0);monet.addView(lock);}body.addView(monet);
+                  section("Your top videos by views");JSONArray top=d.optJSONArray("top_videos");if(top==null||top.length()==0)body.addView(empty("Your published videos will appear here."));else for(int i=0;i<top.length();i++){JSONObject v=top.optJSONObject(i);if(v==null)continue;LinearLayout item=panel();item.addView(text(decodeTitle(v.optString("title","Untitled")),14,INK,true));TextView views=text(fmt(v.optLong("views"))+" views",12,MUTED,false);views.setPadding(0,dp(5),0,0);item.addView(views);body.addView(item);}
+                  section("Quick links");LinearLayout links=new LinearLayout(this);button(links,"Manage videos",()->openUrl(d.optJSONObject("shortcuts").optString("manage_videos_url",HOME)),false);button(links,"My Stories",()->openUrl(d.optJSONObject("shortcuts").optString("my_stories_url",HOME)),false);button(links,"View channel",()->openUrl(d.optJSONObject("shortcuts").optString("channel_url",HOME)),false);body.addView(links);"""
+          new = """        if(mon.optBoolean("can_apply")){button(monet,"Apply for monetization",()->submitAction("creator-studio/monetization","Your application has been submitted."),true);}
+                  LinearLayout payoutAccess=new LinearLayout(this);payoutAccess.setOrientation(LinearLayout.VERTICAL);payoutAccess.setGravity(Gravity.CENTER);LinearLayout.LayoutParams payoutParams=new LinearLayout.LayoutParams(-1,-2);payoutParams.topMargin=dp(12);monet.addView(payoutAccess,payoutParams);
+                  TextView lock=text("Payout access requires monetization approval, the eligibility targets and at least $50 available balance.",12,MUTED,false);lock.setGravity(Gravity.CENTER);lock.setPadding(dp(4),dp(8),dp(4),dp(12));payoutAccess.addView(lock,new LinearLayout.LayoutParams(-1,-2));
+                  boolean payoutReady=mon.optBoolean("can_request_payout");TextView withdraw=text("Withdraw Earnings",14,payoutReady?Color.WHITE:Color.rgb(130,134,143),true);withdraw.setGravity(Gravity.CENTER);withdraw.setPadding(dp(22),dp(12),dp(22),dp(12));withdraw.setBackground(shape(payoutReady?VIOLET:Color.rgb(239,240,243),8));LinearLayout.LayoutParams withdrawParams=new LinearLayout.LayoutParams(-2,-2);withdrawParams.gravity=Gravity.CENTER;payoutAccess.addView(withdraw,withdrawParams);
+                  if(payoutReady){withdraw.setOnClickListener(v->submitAction("creator-studio/payout","Your payout request has been submitted."));}else{withdraw.setEnabled(false);withdraw.setClickable(false);withdraw.setFocusable(false);}body.addView(monet);
+                  section("Your top videos by views");JSONArray top=d.optJSONArray("top_videos");if(top==null||top.length()==0)body.addView(empty("Your published videos will appear here."));else for(int i=0;i<top.length();i++){JSONObject v=top.optJSONObject(i);if(v==null)continue;LinearLayout item=panel();item.addView(text(decodeTitle(v.optString("title","Untitled")),14,INK,true));TextView views=text(fmt(v.optLong("views"))+" views",12,MUTED,false);views.setPadding(0,dp(5),0,0);item.addView(views);body.addView(item);}"""
+          if old not in source:
+              if 'Withdraw Earnings' in source and 'section("Quick links")' not in source:
+                  print("Creator Studio monetization update already applied.")
+              else:
+                  raise SystemExit("Creator Studio source did not match the expected v1.26.5 layout; refusing an unsafe patch.")
+          else:
+              source = source.replace(old, new, 1)
+              studio.write_text(source)
+          gradle = project / "app/build.gradle"
+          gs = gradle.read_text()
+          if "versionName '1.26.5'" in gs:
+              gs = gs.replace("versionName '1.26.5'", "versionName '1.26.6'", 1)
+          elif "versionName '1.26.6'" not in gs:
+              raise SystemExit("Expected Android versionName 1.26.5 was not found.")
+          if "versionCode 73" in gs:
+              gs = gs.replace("versionCode 73", "versionCode 74", 1)
+          elif "versionCode 74" not in gs:
+              raise SystemExit("Expected Android versionCode 73 was not found.")
+          gradle.write_text(gs)
+          assert 'section("Quick links")' not in source
+          assert 'Withdraw Earnings' in source
+          assert 'withdraw.setClickable(false)' in source
+          assert 'mon.optBoolean("can_request_payout")' in source
+          print("Creator Studio Quick Links removed; centered payout guidance and eligibility-gated Withdraw Earnings button applied; version 1.26.6 (74).")
+          PY
 
       - name: Prepare Android release signing key
         env:
