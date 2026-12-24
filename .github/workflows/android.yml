@@ -1455,7 +1455,7 @@ jobs:
               raise SystemExit("Expected Android versionCode 74 was not found.")
           gradle.write_text(build)
           assert "dp(106)" in source and "dp(142)" in source
-          assert "dp(142)" not in source and "dp(190)" not in source
+          assert old_width not in source and old_height not in source
           assert "versionName '1.26.7'" in build and "versionCode 75" in build
           print("Explore category cards compacted to 106x142dp; version 1.26.7 (75).")
           PY
