@@ -1426,9 +1426,9 @@ jobs:
           home = project / "app/src/main/java/co/phisk/videos/NativeHomeActivity.java"
           source = home.read_text()
           old_width = "new LinearLayout.LayoutParams(dp(142),-2);cp.rightMargin=dp(13);row.addView(card,cp);"
-          new_width = "new LinearLayout.LayoutParams(dp(112),-2);cp.rightMargin=dp(12);row.addView(card,cp);"
+          new_width = "new LinearLayout.LayoutParams(dp(106),-2);cp.rightMargin=dp(12);row.addView(card,cp);"
           old_height = "card.addView(media,new LinearLayout.LayoutParams(-1,dp(190)));"
-          new_height = "card.addView(media,new LinearLayout.LayoutParams(-1,dp(150)));"
+          new_height = "card.addView(media,new LinearLayout.LayoutParams(-1,dp(142)));"
           if old_width in source:
               source = source.replace(old_width, new_width, 1)
           elif new_width not in source:
@@ -1454,10 +1454,10 @@ jobs:
           elif "versionCode 75" not in build:
               raise SystemExit("Expected Android versionCode 74 was not found.")
           gradle.write_text(build)
-          assert "dp(112)" in source and "dp(150)" in source
+          assert "dp(106)" in source and "dp(142)" in source
           assert "dp(142)" not in source and "dp(190)" not in source
           assert "versionName '1.26.7'" in build and "versionCode 75" in build
-          print("Explore category cards compacted to 112x150dp; version 1.26.7 (75).")
+          print("Explore category cards compacted to 106x142dp; version 1.26.7 (75).")
           PY
 
       - name: Prepare Android release signing key
