@@ -1,4 +1,4 @@
-name: Build PhiskVideos Android v1.26.7 (Explore Category Card Refinement)
+name: Build PhiskVideos Android v1.26.9 (New App Icon and Clean Splash)
 
 on:
   workflow_dispatch:
@@ -101,10 +101,9 @@ jobs:
           repo = Path(os.environ["GITHUB_WORKSPACE"])
           assets = repo / "android-assets"
           res = project / "app/src/main/res"
-          launcher_path = assets / "phisk_launcher.png"
-          overlay_path = assets / "phisk_splash_overlay.png"
-          if not launcher_path.is_file() or not overlay_path.is_file():
-              raise SystemExit("Expected phisk_launcher.png and phisk_splash_overlay.png in android-assets.")
+          launcher_path = assets / "phiskvideos-new-icon.png"
+          if not launcher_path.is_file():
+              raise SystemExit("Expected phiskvideos-new-icon.png in android-assets.")
 
           launcher = Image.open(launcher_path).convert("RGBA")
           if launcher.size != (720, 720):
@@ -133,16 +132,7 @@ jobs:
           foreground.alpha_composite(mark, ((canvas_size-safe_size)//2,(canvas_size-safe_size)//2))
           foreground.save(drawable / "ic_launcher_foreground.png", optimize=True)
 
-          # Preserve the supplied transparent portrait artwork as a separate
-          # full-screen overlay over Phisk Violet. The central logo remains
-          # independently rendered by the existing splash layout.
-          overlay = Image.open(overlay_path).convert("RGBA")
-          if overlay.getchannel("A").getextrema()[0] == 255:
-              raise SystemExit("Splash overlay is not transparent; refusing to install an opaque image.")
-          nodpi = res / "drawable-nodpi"
-          nodpi.mkdir(parents=True, exist_ok=True)
-          overlay.save(nodpi / "phisk_splash_overlay.png", optimize=True)
-          print("Installed supplied launcher artwork, generated all legacy densities, and installed transparent portrait splash overlay.")
+          print("Installed phiskvideos-new-icon.png as the launcher artwork and generated all legacy densities.")
           PY
 
       - name: Fix static splash logo visibility and launcher icon safe area
@@ -198,8 +188,7 @@ jobs:
           splash_xml.write_text("""<?xml version="1.0" encoding="utf-8"?>
           <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
               <item android:drawable="@color/phisk_violet" />
-              <item android:drawable="@drawable/phisk_splash_overlay" />
-              <item android:width="160dp" android:height="160dp" android:gravity="center">
+              <item android:width="176dp" android:height="176dp" android:gravity="center">
                   <bitmap android:src="@drawable/splash_logo" android:gravity="center" android:filter="true" />
               </item>
           </layer-list>
@@ -1565,18 +1554,18 @@ jobs:
           gradle = project / "app/build.gradle"
           build = gradle.read_text()
           if "versionName '1.26.6'" in build:
-              build = build.replace("versionName '1.26.6'", "versionName '1.26.8'", 1)
+              build = build.replace("versionName '1.26.6'", "versionName '1.26.9'", 1)
           elif "versionName '1.26.7'" not in build:
               raise SystemExit("Expected Android versionName 1.26.6 was not found.")
           if "versionCode 74" in build:
-              build = build.replace("versionCode 74", "versionCode 76", 1)
+              build = build.replace("versionCode 74", "versionCode 77", 1)
           elif "versionCode 75" not in build:
               raise SystemExit("Expected Android versionCode 74 was not found.")
           gradle.write_text(build)
           assert "dp(106)" in source and "dp(142)" in source
           assert old_width not in source and old_height not in source
           assert "versionName '1.26.8'" in build and "versionCode 76" in build
-          print("Explore category cards compacted to 106x142dp; version 1.26.8 (76).")
+          print("Explore category cards compacted to 106x142dp; version 1.26.9 (77).")
           PY
 
       - name: Prepare Android release signing key
