@@ -98,7 +98,7 @@ jobs:
           project = Path(os.environ["ANDROID_PROJECT_DIR"])
           repo = Path(os.environ["GITHUB_WORKSPACE"])
           res = project / "app/src/main/res"
-          asset = repo / "android-assets/phiskvideos-mascot-auth.png"
+          asset = repo / "android-assets/phiskvideos_mascot_auth.png"
           if not asset.is_file():
               raise SystemExit("Missing android-assets/phiskvideos-mascot-auth.png. Add the transparent PhiskVideos mascot PNG to android-assets.")
           drawable = res / "drawable"
@@ -129,7 +129,7 @@ jobs:
               if old not in source:
                   raise SystemExit("Could not safely patch " + label + "; source did not match expected baseline.")
               source = source.replace(old,new,1)
-          helper = '    private GradientDrawable authFieldDrawable() { GradientDrawable d=new GradientDrawable(); d.setColor(0xFFF8F8FA); d.setCornerRadius(dp(7)); d.setStroke(dp(1),0xFFD0D5DD); return d; }\n'
+          helper = '    private GradientDrawable authFieldDrawable() { GradientDrawable d=new GradientDrawable(); d.setColor(0xFFF8F8FA); d.setCornerRadius(dp(7)); d.setStroke(dp(1),0xFFD0D5DD); return d; }' + chr(10)
           marker = '    private EditText input(String hint, int type)'
           source = source.replace(marker, helper + marker, 1)
           source = source.replace('brand.setContentDescription("PhiskVideos logo");','brand.setContentDescription("PhiskVideos mascot");',1)
