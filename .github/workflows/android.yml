@@ -1,4 +1,4 @@
-name: Build PhiskVideos Android v1.26.10 (Offline Experience)
+name: Build PhiskVideos Android v1.26.11 (Premium Authentication Polish)
 
 on:
   workflow_dispatch:
@@ -86,6 +86,56 @@ jobs:
           fi
 
           echo "ANDROID_PROJECT_DIR=$PROJECT_ROOT" >> "$GITHUB_ENV"
+
+      - name: Apply premium authentication styling and mascot
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, shutil
+
+          project = Path(os.environ["ANDROID_PROJECT_DIR"])
+          repo = Path(os.environ["GITHUB_WORKSPACE"])
+          res = project / "app/src/main/res"
+          asset = repo / "android-assets/phiskvideos-mascot-auth.png"
+          if not asset.is_file():
+              raise SystemExit("Missing android-assets/phiskvideos-mascot-auth.png. Add the transparent PhiskVideos mascot PNG to android-assets.")
+          drawable = res / "drawable"
+          drawable.mkdir(parents=True, exist_ok=True)
+          shutil.copy2(asset, drawable / "auth_logo.png")
+
+          main = project / "app/src/main/java/co/phisk/videos/MainActivity.java"
+          source = main.read_text()
+          required = [
+              'private Button outlineButton(String text)',
+              'private EditText input(String hint, int type)',
+              'private View passwordField(EditText field)',
+              'private Button primaryButton(String text)'
+          ]
+          for token in required:
+              if token not in source:
+                  raise SystemExit("Authentication styling anchor missing: " + token)
+
+          old_outline = 'private Button outlineButton(String text) { Button b=new Button(this); b.setText(text); b.setTextColor(Color.BLACK); b.setTextSize(16); b.setAllCaps(false); b.setBackground(roundDrawable(Color.WHITE, dp(9), VIOLET)); return b; }'
+          new_outline = 'private Button outlineButton(String text) { Button b=new Button(this); b.setText(text); b.setTextColor(Color.BLACK); b.setTextSize(16); b.setAllCaps(false); GradientDrawable d=new GradientDrawable(); d.setColor(Color.WHITE); d.setCornerRadius(dp(7)); d.setStroke(dp(1),0xFFD0D5DD); b.setBackground(d); return b; }'
+          old_input = 'private EditText input(String hint, int type) { EditText e=new EditText(this); e.setSingleLine(true); e.setHint(hint); e.setTextSize(15); e.setPadding(dp(14),0,dp(14),0); e.setInputType(type); e.setBackground(roundDrawable(0xFFF8F8FA,dp(8),0xFFE4E4E7)); return e; }'
+          new_input = 'private EditText input(String hint, int type) { EditText e=new EditText(this); e.setSingleLine(true); e.setHint(hint); e.setTextSize(15); e.setTypeface(Typeface.DEFAULT, Typeface.NORMAL); e.setLetterSpacing(0f); e.setPadding(dp(14),0,dp(14),0); e.setInputType(type); e.setBackground(authFieldDrawable()); return e; }'
+          old_box = 'box.setBackground(roundDrawable(0xFFF8F8FA, dp(8), 0xFFE4E4E7));'
+          new_box = 'box.setBackground(authFieldDrawable());'
+          old_primary = 'private Button primaryButton(String text) { Button b=new Button(this); b.setText(text); b.setTextColor(Color.WHITE); b.setTextSize(16); b.setAllCaps(false); b.setBackground(roundDrawable(VIOLET, dp(9), 0)); return b; }'
+          new_primary = 'private Button primaryButton(String text) { Button b=new Button(this); b.setText(text); b.setTextColor(Color.WHITE); b.setTextSize(16); b.setAllCaps(false); b.setBackground(roundDrawable(VIOLET, dp(7), 0)); return b; }'
+          for old, new, label in [(old_outline,new_outline,"outline button"),(old_input,new_input,"text input"),(old_box,new_box,"password field"),(old_primary,new_primary,"primary button")]:
+              if old not in source:
+                  raise SystemExit("Could not safely patch " + label + "; source did not match expected baseline.")
+              source = source.replace(old,new,1)
+          helper = '    private GradientDrawable authFieldDrawable() { GradientDrawable d=new GradientDrawable(); d.setColor(0xFFF8F8FA); d.setCornerRadius(dp(7)); d.setStroke(dp(1),0xFFD0D5DD); return d; }\\n'
+          marker = '    private EditText input(String hint, int type)'
+          source = source.replace(marker, helper + marker, 1)
+          source = source.replace('brand.setContentDescription("PhiskVideos logo");','brand.setContentDescription("PhiskVideos mascot");',1)
+          main.write_text(source)
+          print("Installed the transparent mascot at the existing 88dp auth-logo size and applied consistent 1dp, 7dp-radius authentication fields and outline buttons.")
+          PY
 
       - name: Install PhiskVideos launcher and splash artwork
         shell: bash
@@ -1554,15 +1604,15 @@ jobs:
           gradle = project / "app/build.gradle"
           build = gradle.read_text()
           import re
-          build, name_count = re.subn(r'versionName\s+["\'][^"\']+["\']', "versionName '1.26.10'", build, count=1)
-          build, code_count = re.subn(r"versionCode\s+\d+", "versionCode 78", build, count=1)
+          build, name_count = re.subn(r'versionName\s+["\'][^"\']+["\']', "versionName '1.26.11'", build, count=1)
+          build, code_count = re.subn(r"versionCode\s+\d+", "versionCode 79", build, count=1)
           if name_count != 1 or code_count != 1:
-              raise SystemExit("Could not safely update Android release version to 1.26.10 (78).")
+              raise SystemExit("Could not safely update Android release version to 1.26.11 (79).")
           gradle.write_text(build)
           assert "dp(106)" in source and "dp(142)" in source
           assert old_width not in source and old_height not in source
-          assert "versionName '1.26.10'" in build and "versionCode 78" in build
-          print("Explore category cards compacted to 106x142dp; version 1.26.10 (78).")
+          assert "versionName '1.26.11'" in build and "versionCode 79" in build
+          print("Explore category cards compacted to 106x142dp; version 1.26.11 (79).")
           PY
 
       - name: Prepare Android release signing key
