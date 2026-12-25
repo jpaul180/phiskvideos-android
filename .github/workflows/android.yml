@@ -1553,18 +1553,15 @@ jobs:
           home.write_text(source)
           gradle = project / "app/build.gradle"
           build = gradle.read_text()
-          if "versionName '1.26.6'" in build:
-              build = build.replace("versionName '1.26.6'", "versionName '1.26.9'", 1)
-          elif "versionName '1.26.7'" not in build:
-              raise SystemExit("Expected Android versionName 1.26.6 was not found.")
-          if "versionCode 74" in build:
-              build = build.replace("versionCode 74", "versionCode 77", 1)
-          elif "versionCode 75" not in build:
-              raise SystemExit("Expected Android versionCode 74 was not found.")
+          import re
+          build, name_count = re.subn(r"versionName ['"][^'"]+['"]", "versionName '1.26.9'", build, count=1)
+          build, code_count = re.subn(r"versionCode \\d+", "versionCode 77", build, count=1)
+          if name_count != 1 or code_count != 1:
+              raise SystemExit("Could not safely update Android release version to 1.26.9 (77).")
           gradle.write_text(build)
           assert "dp(106)" in source and "dp(142)" in source
           assert old_width not in source and old_height not in source
-          assert "versionName '1.26.8'" in build and "versionCode 76" in build
+          assert "versionName '1.26.9'" in build and "versionCode 77" in build
           print("Explore category cards compacted to 106x142dp; version 1.26.9 (77).")
           PY
 
