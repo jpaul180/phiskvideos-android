@@ -1628,7 +1628,7 @@ jobs:
           grep -q 'NativePrivacyAccountActivity' "$MANIFEST"
           grep -q 'Delete PhiskVideos account' "$ACTIVITY"
           grep -q 'Delete entire Phisk Central Account' "$ACTIVITY"
-          grep -q 'videos.phisk.co/settings/' "$ACTIVITY"
+          grep -q 'HOME+"settings/"' "$ACTIVITY"
           grep -q 'auth.phisk.co/10-2/' "$ACTIVITY"
           echo "Native Privacy & Account page, Settings navigation, and account action handoffs verified."
 
