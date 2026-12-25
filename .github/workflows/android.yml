@@ -1555,7 +1555,7 @@ jobs:
           build = gradle.read_text()
           import re
           build, name_count = re.subn(r"versionName ['"][^'"]+['"]", "versionName '1.26.9'", build, count=1)
-          build, code_count = re.subn(r"versionCode \\d+", "versionCode 77", build, count=1)
+          build, code_count = re.subn(r"versionCode\s+\d+", "versionCode 77", build, count=1)
           if name_count != 1 or code_count != 1:
               raise SystemExit("Could not safely update Android release version to 1.26.9 (77).")
           gradle.write_text(build)
