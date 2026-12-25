@@ -1,4 +1,4 @@
-name: Build PhiskVideos Android v1.26.11 (Premium Authentication Polish)
+name: Build PhiskVideos Android v1.26.11 (Native Privacy Page)
 
 on:
   workflow_dispatch:
@@ -32,11 +32,11 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract v1.26.5 Offline Experience source archive
+      - name: Extract v1.26.6 Native Privacy Account source archive
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="PhiskVideos-Android-v1.26.5-Offline-Experience.zip"
+          ARCHIVE="PhiskVideos-Android-v1.26.6-Native-Privacy-Account.zip"
           if [[ ! -f "$ARCHIVE" ]]; then
             echo "::error::Missing $ARCHIVE. Upload the updated source ZIP to the repository root."
             echo "Repository root files:"
@@ -1614,6 +1614,23 @@ jobs:
           assert "versionName '1.26.11'" in build and "versionCode 79" in build
           print("Explore category cards compacted to 106x142dp; version 1.26.11 (79).")
           PY
+
+      - name: Verify Native Privacy & Account page integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$ANDROID_PROJECT_DIR"
+          ACTIVITY="app/src/main/java/co/phisk/videos/NativePrivacyAccountActivity.java"
+          SETTINGS="app/src/main/java/co/phisk/videos/NativeSettingsActivity.java"
+          MANIFEST="app/src/main/AndroidManifest.xml"
+          test -s "$ACTIVITY"
+          grep -q 'NativePrivacyAccountActivity' "$SETTINGS"
+          grep -q 'NativePrivacyAccountActivity' "$MANIFEST"
+          grep -q 'Delete PhiskVideos account' "$ACTIVITY"
+          grep -q 'Delete entire Phisk Central Account' "$ACTIVITY"
+          grep -q 'videos.phisk.co/settings/' "$ACTIVITY"
+          grep -q 'auth.phisk.co/10-2/' "$ACTIVITY"
+          echo "Native Privacy & Account page, Settings navigation, and account action handoffs verified."
 
       - name: Prepare Android release signing key
         env:
